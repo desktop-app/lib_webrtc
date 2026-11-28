@@ -16,6 +16,7 @@ extern "C" {
 } // extern "C"
 #undef AVMediaType
 
+#include <api/environment/environment_factory.h>
 #include <rtc_base/logging.h>
 
 #include <algorithm>
@@ -424,7 +425,7 @@ struct AudioDeviceLoopbackMac::ObjCState {
 
 AudioDeviceLoopbackMac::AudioDeviceLoopbackMac(
 		webrtc::TaskQueueFactory *taskQueueFactory)
-: _audioDeviceBuffer(taskQueueFactory)
+: _audioDeviceBuffer(webrtc::CreateEnvironment(taskQueueFactory))
 , _objc(std::make_unique<ObjCState>()) {
 }
 

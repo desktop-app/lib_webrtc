@@ -169,7 +169,7 @@ struct VideoTrack::Frame {
 
 	QImage original;
 	QImage prepared;
-	rtc::scoped_refptr<webrtc::I420BufferInterface> native;
+	webrtc::scoped_refptr<webrtc::I420BufferInterface> native;
 	FrameYUV420 yuv420;
 	FrameRequest request = FrameRequest::NonStrict();
 	FrameFormat format = FrameFormat::None;
@@ -181,7 +181,7 @@ struct VideoTrack::Frame {
 };
 
 class VideoTrack::Sink final
-	: public rtc::VideoSinkInterface<webrtc::VideoFrame>
+	: public SinkInterface
 	, public std::enable_shared_from_this<Sink> {
 public:
 	explicit Sink(bool requireARGB32);
@@ -456,8 +456,7 @@ rpl::producer<> VideoTrack::renderNextFrame() const {
 		_state.changes() | rpl::to_empty);
 }
 
-auto VideoTrack::sink()
--> std::shared_ptr<rtc::VideoSinkInterface<webrtc::VideoFrame>> {
+std::shared_ptr<SinkInterface> VideoTrack::sink() {
 	return _sink;
 }
 

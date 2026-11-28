@@ -15,16 +15,11 @@ template <class T>
 class scoped_refptr;
 } // namespace webrtc
 
-namespace rtc {
-template <typename T>
-using scoped_refptr = webrtc::scoped_refptr<T>;
-} // namespace rtc
-
 namespace Webrtc {
 
 struct DeviceResolvedId;
 
-using AudioDeviceModulePtr = rtc::scoped_refptr<webrtc::AudioDeviceModule>;
+using AudioDeviceModulePtr = webrtc::scoped_refptr<webrtc::AudioDeviceModule>;
 AudioDeviceModulePtr CreateAudioDeviceModule(
 	webrtc::TaskQueueFactory* factory,
 	Fn<void(Fn<void(DeviceResolvedId)>)> saveSetDeviceIdCallback);

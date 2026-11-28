@@ -20,13 +20,10 @@
 
 #include <QtCore/QMutex>
 
-namespace rtc {
-class Thread;
-} // namespace rtc
-
 namespace webrtc {
 class AudioFrame;
 class AudioProcessing;
+class Thread;
 } // namespace webrtc
 
 namespace Webrtc::details {
@@ -191,7 +188,7 @@ private:
 		bool playing);
 	[[nodiscard]] crl::time queryRecordingLatencyMs();
 
-	rtc::Thread *_thread = nullptr;
+	webrtc::Thread *_thread = nullptr;
 	webrtc::AudioDeviceBuffer _audioDeviceBuffer;
 	std::unique_ptr<Data> _data;
 
@@ -221,7 +218,7 @@ private:
 	int _recordingChannels = 1;
 
 #ifdef WEBRTC_LINUX
-	rtc::scoped_refptr<webrtc::AudioProcessing> _loopbackAudioProcessing;
+	webrtc::scoped_refptr<webrtc::AudioProcessing> _loopbackAudioProcessing;
 	std::unique_ptr<webrtc::AudioFrame> _loopbackCapturedFrame;
 	std::unique_ptr<webrtc::AudioFrame> _loopbackRenderedFrame;
 #endif // WEBRTC_LINUX

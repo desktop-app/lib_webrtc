@@ -10,18 +10,15 @@
 #include <QtCore/QSize>
 #include <QtGui/QImage>
 
-namespace rtc {
-template <typename VideoFrameT>
-class VideoSinkInterface;
-} // namespace rtc
-
 namespace webrtc {
 class VideoFrame;
+template <typename VideoFrameT>
+class VideoSinkInterface;
 } // namespace webrtc
 
 namespace Webrtc {
 
-using SinkInterface = rtc::VideoSinkInterface<webrtc::VideoFrame>;
+using SinkInterface = webrtc::VideoSinkInterface<webrtc::VideoFrame>;
 
 struct FrameRequest {
 	QSize resize;

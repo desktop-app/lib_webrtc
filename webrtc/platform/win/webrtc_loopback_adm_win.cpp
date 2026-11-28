@@ -10,6 +10,8 @@
 #include <modules/audio_processing/include/audio_processing.h>
 #include <modules/audio_processing/include/audio_frame_proxies.h>
 #include <api/audio/audio_frame.h>
+#include <api/audio/builtin_audio_processing_builder.h>
+#include <api/environment/environment_factory.h>
 
 extern "C" {
 #include <libswresample/swresample.h>
@@ -70,14 +72,11 @@ void SetStringToArray(const std::string &string, char *array, int size) {
 }
 
 [[nodiscard]] auto CreateAudioProcessing()
--> rtc::scoped_refptr<webrtc::AudioProcessing> {
-	auto result = webrtc::AudioProcessingBuilder().Create();
-
+-> webrtc::scoped_refptr<webrtc::AudioProcessing> {
 	auto config = webrtc::AudioProcessing::Config();
 	config.echo_canceller.enabled = true;
-	config.echo_canceller.mobile_mode = true;
-	result->ApplyConfig(config);
-	return result;
+	return webrtc::BuiltinAudioProcessingBuilder(config).Build(
+		webrtc::CreateEnvironment());
 }
 
 [[nodiscard]] AVChannelLayout DefaultChannelLayout(int channels) {
@@ -230,7 +229,7 @@ std::optional<crl::time> LoopbackCaptureTakeFarEnd(
 
 AudioDeviceLoopbackWin::AudioDeviceLoopbackWin(
 	webrtc::TaskQueueFactory *taskQueueFactory)
-: _audioDeviceBuffer(taskQueueFactory)
+: _audioDeviceBuffer(webrtc::CreateEnvironment(taskQueueFactory))
 , _audioProcessing(CreateAudioProcessing())
 , _audioSamplesReadyEvent(CreateEvent(nullptr, FALSE, FALSE, nullptr))
 , _captureThreadShutdownEvent(CreateEvent(nullptr, FALSE, FALSE, nullptr)) {

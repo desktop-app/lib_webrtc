@@ -64,7 +64,7 @@ private:
 
 	std::shared_ptr<std::atomic<int>> _maxSample;
 	std::unique_ptr<webrtc::TaskQueueFactory> _taskQueueFactory;
-	rtc::scoped_refptr<webrtc::AudioDeviceModule> _adm;
+	AudioDeviceModulePtr _adm;
 	Fn<void(DeviceResolvedId)> _setDeviceIdCallback;
 	DeviceResolvedId _deviceId;
 

@@ -15,14 +15,6 @@
 namespace webrtc {
 template <class T>
 class scoped_refptr;
-} // namespace webrtc
-
-namespace rtc {
-template <typename T>
-using scoped_refptr = webrtc::scoped_refptr<T>;
-} // namespace rtc
-
-namespace webrtc {
 class TaskQueueFactory;
 class AudioDeviceModule;
 } // namespace webrtc
@@ -72,7 +64,7 @@ private:
 	bool _captureMuted = false;
 
 	std::unique_ptr<webrtc::TaskQueueFactory> _admTaskQueueFactory;
-	rtc::scoped_refptr<webrtc::AudioDeviceModule> _adm;
+	webrtc::scoped_refptr<webrtc::AudioDeviceModule> _adm;
 	Fn<void(DeviceResolvedId)> _admSetDeviceIdCallback;
 	DeviceResolvedId _admCaptureDeviceId;
 

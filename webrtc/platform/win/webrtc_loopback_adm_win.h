@@ -18,10 +18,6 @@
 typedef struct SwrContext SwrContext;
 typedef struct AVChannelLayout AVChannelLayout;
 
-namespace rtc {
-class Thread;
-} // namespace rtc
-
 namespace webrtc {
 class AudioProcessing;
 class AudioFrame;
@@ -166,7 +162,7 @@ private:
 	winrt::com_ptr<IAudioClient> _audioRenderClientForLoopback;
 	winrt::com_ptr<IAudioCaptureClient> _audioCaptureClient;
 
-	rtc::scoped_refptr<webrtc::AudioProcessing> _audioProcessing;
+	webrtc::scoped_refptr<webrtc::AudioProcessing> _audioProcessing;
 	std::unique_ptr<webrtc::AudioFrame> _capturedFrame;
 	std::unique_ptr<webrtc::AudioFrame> _renderedFrame;
 

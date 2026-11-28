@@ -17,6 +17,7 @@
 #undef slots
 #undef signals
 
+#include <api/environment/environment_factory.h>
 #include <rtc_base/logging.h>
 #include <rtc_base/thread.h>
 #include <QtCore/QPointer>
@@ -31,6 +32,7 @@
 
 #ifdef WEBRTC_LINUX
 #include <api/audio/audio_frame.h>
+#include <api/audio/builtin_audio_processing_builder.h>
 #include <modules/audio_processing/include/audio_processing.h>
 #include <modules/audio_processing/include/audio_frame_proxies.h>
 #endif // WEBRTC_LINUX
@@ -185,13 +187,11 @@ void SetStringToArray(const std::string &string, char *array, int size) {
 
 #ifdef WEBRTC_LINUX
 [[nodiscard]] auto CreateLoopbackAudioProcessing()
--> rtc::scoped_refptr<webrtc::AudioProcessing> {
-	auto result = webrtc::AudioProcessingBuilder().Create();
+-> webrtc::scoped_refptr<webrtc::AudioProcessing> {
 	auto config = webrtc::AudioProcessing::Config();
 	config.echo_canceller.enabled = true;
-	config.echo_canceller.mobile_mode = true;
-	result->ApplyConfig(config);
-	return result;
+	return webrtc::BuiltinAudioProcessingBuilder(config).Build(
+		webrtc::CreateEnvironment());
 }
 #endif // WEBRTC_LINUX
 
@@ -266,7 +266,7 @@ std::invoke_result_t<Callback> AudioDeviceOpenAL::sync(Callback &&callback) {
 
 AudioDeviceOpenAL::AudioDeviceOpenAL(
 	webrtc::TaskQueueFactory *taskQueueFactory)
-: _audioDeviceBuffer(taskQueueFactory)
+: _audioDeviceBuffer(webrtc::CreateEnvironment(taskQueueFactory))
 , _deviceResolvedIds(std::make_shared<DeviceResolvedIds>()) {
 	_audioDeviceBuffer.SetRecordingSampleRate(kRecordingFrequency);
 	_audioDeviceBuffer.SetRecordingChannels(_recordingChannels);
@@ -760,7 +760,7 @@ void AudioDeviceOpenAL::ensureThreadStarted() {
 	if (_data) {
 		return;
 	}
-	_thread = rtc::Thread::Current();
+	_thread = webrtc::Thread::Current();
 	if (_thread && !_thread->IsOwned()) {
 		_thread->UnwrapCurrent();
 		_thread = nullptr;
@@ -1308,7 +1308,7 @@ void AudioDeviceOpenAL::restartRecordingQueued() {
 	Expects(_data != nullptr);
 
 	if (!_thread) {
-		// We support auto-restarting only when started from rtc::Thread.
+		// We support auto-restarting only when started from webrtc::Thread.
 		return;
 	}
 	const auto weak = QPointer<QObject>(&_data->context);
@@ -1349,7 +1349,7 @@ void AudioDeviceOpenAL::restartPlayoutQueued() {
 	Expects(_data != nullptr);
 
 	if (!_thread) {
-		// We support auto-restarting only when started from rtc::Thread.
+		// We support auto-restarting only when started from webrtc::Thread.
 		return;
 	}
 	const auto weak = QPointer<QObject>(&_data->context);

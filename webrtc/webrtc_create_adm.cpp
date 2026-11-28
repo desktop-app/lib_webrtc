@@ -21,10 +21,11 @@
 
 namespace Webrtc {
 
-rtc::scoped_refptr<webrtc::AudioDeviceModule> CreateAudioDeviceModule(
+AudioDeviceModulePtr CreateAudioDeviceModule(
 		webrtc::TaskQueueFactory *factory,
 		Fn<void(Fn<void(DeviceResolvedId)>)> saveSetDeviceIdCallback) {
-	auto result = rtc::make_ref_counted<details::AudioDeviceOpenAL>(factory);
+	auto result = webrtc::make_ref_counted<details::AudioDeviceOpenAL>(
+		factory);
 	if (!result || result->Init() != 0) {
 		return nullptr;
 	}
@@ -43,19 +44,19 @@ auto AudioDeviceModuleCreator(
 AudioDeviceModulePtr CreateLoopbackAudioDeviceModule(
 		webrtc::TaskQueueFactory* factory) {
 #ifdef WEBRTC_WIN
-	auto result = rtc::make_ref_counted<details::AudioDeviceLoopbackWin>(
+	auto result = webrtc::make_ref_counted<details::AudioDeviceLoopbackWin>(
 		factory);
 	if (result->Init() == 0) {
 		return result;
 	}
 #elif defined WEBRTC_LINUX // WEBRTC_WIN
-	auto result = rtc::make_ref_counted<details::AudioDeviceLoopbackLinux>(
+	auto result = webrtc::make_ref_counted<details::AudioDeviceLoopbackLinux>(
 		factory);
 	if (result->Init() == 0) {
 		return result;
 	}
 #elif defined WEBRTC_MAC // WEBRTC_LINUX
-	auto result = rtc::make_ref_counted<details::AudioDeviceLoopbackMac>(
+	auto result = webrtc::make_ref_counted<details::AudioDeviceLoopbackMac>(
 		factory);
 	if (result->Init() == 0) {
 		return result;

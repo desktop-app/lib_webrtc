@@ -15,6 +15,8 @@ nice_target_sources(lib_webrtc ${src_loc}
 PRIVATE
     webrtc/webrtc_audio_input_tester.cpp
     webrtc/webrtc_audio_input_tester.h
+    webrtc/webrtc_audio_output.cpp
+    webrtc/webrtc_audio_output.h
     webrtc/webrtc_create_adm.cpp
     webrtc/webrtc_create_adm.h
     webrtc/webrtc_device_common.h

@@ -13,11 +13,21 @@
 
 #include <api/video/video_sink_interface.h>
 #include <api/video/video_frame.h>
+#include <api/video/i420_buffer.h>
 
 namespace Webrtc {
 namespace {
 
 constexpr auto kDropFramesWhileInactive = 5 * crl::time(1000);
+
+[[nodiscard]] webrtc::VideoRotation ToVideoRotation(int rotation) {
+	switch (rotation) {
+	case 90: return webrtc::kVideoRotation_90;
+	case 180: return webrtc::kVideoRotation_180;
+	case 270: return webrtc::kVideoRotation_270;
+	}
+	return webrtc::kVideoRotation_0;
+}
 
 [[nodiscard]] bool GoodForRequest(
 		const QImage &image,
@@ -577,6 +587,25 @@ void VideoTrack::PrepareFrameByRequests(
 			frame->request,
 			std::move(frame->prepared));
 	}
+}
+
+void PushFrame(
+		const std::shared_ptr<SinkInterface> &sink,
+		not_null<const AVFrame*> frame,
+		int rotation) {
+	const auto buffer = webrtc::I420Buffer::Copy(
+		frame->width,
+		frame->height,
+		frame->data[0],
+		frame->linesize[0],
+		frame->data[1],
+		frame->linesize[1],
+		frame->data[2],
+		frame->linesize[2]);
+	sink->OnFrame(webrtc::VideoFrame::Builder()
+		.set_video_frame_buffer(buffer)
+		.set_rotation(ToVideoRotation(rotation))
+		.build());
 }
 
 } // namespace Webrtc

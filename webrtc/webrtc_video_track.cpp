@@ -15,6 +15,8 @@
 #include <api/video/video_frame.h>
 #include <api/video/i420_buffer.h>
 
+#include <mutex>
+
 namespace Webrtc {
 namespace {
 
@@ -231,6 +233,7 @@ private:
 		not_null<Frame*> frame);
 	void notifyFrameDecoded();
 
+	std::mutex _mutex;
 	FFmpeg::SwscalePointer _decodeContext;
 
 	std::atomic<int> _counter = 0;
@@ -252,6 +255,7 @@ VideoTrack::Sink::Sink(bool requireARGB32) {
 }
 
 void VideoTrack::Sink::OnFrame(const webrtc::VideoFrame &nativeVideoFrame) {
+	const auto lock = std::lock_guard(_mutex);
 	const auto decode = nextFrameForDecode();
 	if (decodeFrame(nativeVideoFrame, decode.frame)) {
 		PrepareFrameByRequests(decode.frame, nativeVideoFrame.rotation());

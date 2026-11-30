@@ -6,8 +6,9 @@
 //
 #include "webrtc/details/webrtc_openal_adm.h"
 
-#include "base/timer.h"
 #include "base/invoke_queued.h"
+#include "base/timer.h"
+#include "ffmpeg/ffmpeg_utility.h"
 #include "webrtc/webrtc_device_common.h"
 
 #include <crl/crl_semaphore.h>
@@ -226,10 +227,13 @@ struct AudioDeviceOpenAL::Data {
 	bool recording = false;
 
 	QByteArray playoutSamples;
+	QByteArray resampledSamples;
+	FFmpeg::SwresamplePointer resampler;
 	ALuint source = 0;
 	int queuedBuffersCount = 0;
 	std::array<ALuint, kBuffersFullCount> buffers = { { 0 } };
 	std::array<bool, kBuffersFullCount> queuedBuffers = { { false } };
+	std::array<int, kBuffersFullCount> bufferSamples = { { 0 } };
 	int64_t exactDeviceTimeCounter = 0;
 	int64_t lastExactDeviceTime = 0;
 	crl::time lastExactDeviceTimeWhen = 0;
@@ -698,6 +702,9 @@ void AudioDeviceOpenAL::openPlayoutDevice() {
 		closePlayoutDevice();
 		return;
 	}
+	auto frequency = ALCint(0);
+	alcGetIntegerv(_playoutDevice, ALC_FREQUENCY, 1, &frequency);
+	_playoutFrequency = (frequency > 0) ? frequency : kPlayoutFrequency;
 	sync([&] {
 		alcSetThreadContext(_playoutContext);
 		if (alEventCallbackSOFT) {
@@ -954,8 +961,13 @@ crl::time AudioDeviceOpenAL::countExactQueuedMsForLatency(
 		sampleOffset = (AL_INT64_TYPE(offset) << 32);
 	}
 
-	const auto queuedSamples = (AL_INT64_TYPE(
-		_data->queuedBuffersCount * kPlayoutPart) << 32);
+	auto queuedSamplesCount = AL_INT64_TYPE(0);
+	for (auto i = 0; i != kBuffersFullCount; ++i) {
+		if (_data->queuedBuffers[i]) {
+			queuedSamplesCount += _data->bufferSamples[i];
+		}
+	}
+	const auto queuedSamples = (queuedSamplesCount << 32);
 	const auto processedInOpenAL = playing ? sampleOffset : queuedSamples;
 	const auto secondsQueuedInDevice = std::max(
 		clockTime - exactDeviceTime,
@@ -963,7 +975,7 @@ crl::time AudioDeviceOpenAL::countExactQueuedMsForLatency(
 	) / 1'000'000'000.;
 	const auto secondsQueuedInOpenAL
 		= (double((queuedSamples - processedInOpenAL) >> (32 - 10))
-			/ double(kPlayoutFrequency * (1 << 10)));
+			/ double(_playoutFrequency * (1 << 10)));
 
 	const auto queuedTotal = crl::time(base::SafeRound(
 		(secondsQueuedInDevice + secondsQueuedInOpenAL) * 1'000));
@@ -1003,16 +1015,6 @@ void AudioDeviceOpenAL::processPlayoutData() {
 		_playoutLatency = countExactQueuedMsForLatency(now, wasPlaying);
 		//RTC_LOG(LS_ERROR) << "PLAYOUT LATENCY: " << _playoutLatency << "ms";
 
-		const auto i = ranges::find(_data->queuedBuffers, false);
-		Assert(i != end(_data->queuedBuffers));
-		const auto index = int(i - begin(_data->queuedBuffers));
-		alBufferData(
-			_data->buffers[index],
-			(_playoutChannels == 2) ? AL_FORMAT_STEREO16 : AL_FORMAT_MONO16,
-			_data->playoutSamples.data(),
-			_data->playoutSamples.size(),
-			kPlayoutFrequency);
-
 #ifdef WEBRTC_WIN
 		if (IsLoopbackCaptureActive() && _playoutChannels == 2) {
 			LoopbackCapturePushFarEnd(
@@ -1031,6 +1033,49 @@ void AudioDeviceOpenAL::processPlayoutData() {
 		}
 #endif // WEBRTC_WIN || WEBRTC_LINUX
 
+		const auto frameSize = int(sizeof(int16_t)) * _playoutChannels;
+		auto samples = _data->playoutSamples.constData();
+		auto samplesCount = int(kPlayoutPart);
+		if (const auto resampler = _data->resampler.get()) {
+			const auto maxSamples = int(av_rescale_rnd(
+				swr_get_delay(resampler, kPlayoutFrequency) + kPlayoutPart,
+				_playoutFrequency,
+				kPlayoutFrequency,
+				AV_ROUND_UP));
+			if (_data->resampledSamples.size() < maxSamples * frameSize) {
+				_data->resampledSamples.resize(maxSamples * frameSize);
+			}
+			auto src = reinterpret_cast<const uint8_t*>(samples);
+			auto dst = reinterpret_cast<uint8_t*>(
+				_data->resampledSamples.data());
+			samplesCount = swr_convert(
+				resampler,
+				&dst,
+				maxSamples,
+				&src,
+				int(kPlayoutPart));
+			if (samplesCount < 0) {
+				RTC_LOG(LS_ERROR) << "OpenAL Playout resampling failed.";
+				_playoutFailed = true;
+				return;
+			}
+			samples = _data->resampledSamples.constData();
+		}
+		if (!samplesCount) {
+			continue;
+		}
+
+		const auto i = ranges::find(_data->queuedBuffers, false);
+		Assert(i != end(_data->queuedBuffers));
+		const auto index = int(i - begin(_data->queuedBuffers));
+		alBufferData(
+			_data->buffers[index],
+			(_playoutChannels == 2) ? AL_FORMAT_STEREO16 : AL_FORMAT_MONO16,
+			samples,
+			samplesCount * frameSize,
+			_playoutFrequency);
+
+		_data->bufferSamples[index] = samplesCount;
 		_data->queuedBuffers[index] = true;
 		++_data->queuedBuffersCount;
 		if (wasPlaying) {
@@ -1174,6 +1219,22 @@ void AudioDeviceOpenAL::startPlayingOnThread() {
 				* _playoutChannels;
 
 			_data->playoutSamples = QByteArray(bufferSize, 0);
+			_data->resampler = nullptr;
+			if (_playoutFrequency != kPlayoutFrequency) {
+				auto layout = (_playoutChannels == 2)
+					? AVChannelLayout(AV_CHANNEL_LAYOUT_STEREO)
+					: AVChannelLayout(AV_CHANNEL_LAYOUT_MONO);
+				_data->resampler = FFmpeg::MakeSwresamplePointer(
+					&layout,
+					AV_SAMPLE_FMT_S16,
+					kPlayoutFrequency,
+					&layout,
+					AV_SAMPLE_FMT_S16,
+					_playoutFrequency);
+				if (!_data->resampler) {
+					_playoutFrequency = kPlayoutFrequency;
+				}
+			}
 			//for (auto i = 0; i != kBuffersKeepReadyCount; ++i) {
 			//	alBufferData(
 			//		_data->buffers[i],

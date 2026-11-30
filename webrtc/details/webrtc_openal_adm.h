@@ -201,6 +201,7 @@ private:
 	ALCcontext *_playoutContext = nullptr;
 	crl::time _playoutLatency = 0;
 	int _playoutChannels = 2;
+	int _playoutFrequency = 0;
 	bool _playoutInitialized = false;
 	bool _playoutFailed = false;
 

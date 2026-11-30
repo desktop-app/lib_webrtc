@@ -821,10 +821,10 @@ bool AudioDeviceOpenAL::processRecordedPart(bool firstInCycle) {
 	}
 #ifdef WEBRTC_LINUX
 	if (_recordingLoopback
-		&& _recordingChannels == kRecordingChannelsStereo
-		&& _loopbackAudioProcessing
-		&& _loopbackCapturedFrame
-		&& _loopbackRenderedFrame) {
+		&& _recordingChannels == kRecordingChannelsStereo) {
+		Assert(_loopbackAudioProcessing != nullptr);
+		Assert(_loopbackCapturedFrame != nullptr);
+		Assert(_loopbackRenderedFrame != nullptr);
 		const auto delay = LoopbackCaptureTakeFarEndLinux(
 			*_loopbackRenderedFrame,
 			crl::now() - _recordingLatency);

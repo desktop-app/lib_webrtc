@@ -133,6 +133,7 @@ public:
 private:
 	void openPlaybackDeviceForCapture();
 	void openAudioClient();
+	void openProcessLoopbackClient();
 
 	void openRecordingDevice();
 	void closeRecordingDevice();
@@ -182,6 +183,7 @@ private:
 	SwrContext *_swrContext = nullptr;
 	int _swrSrcSampleRate = 0;
 
+	bool _processLoopback = false;
 	bool _microphoneInitialized = false;
 	bool _initialized = false;
 

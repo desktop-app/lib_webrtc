@@ -27,7 +27,7 @@
 #ifdef WEBRTC_WIN
 #include "webrtc/platform/win/webrtc_loopback_adm_win.h"
 #elif defined WEBRTC_LINUX
-#include "webrtc/platform/linux/webrtc_loopback_adm_linux.h"
+#include "webrtc/platform/linux/webrtc_loopback_capture_linux.h"
 #endif // WEBRTC_WIN || WEBRTC_LINUX
 
 #ifdef WEBRTC_LINUX
@@ -288,21 +288,6 @@ Fn<void(DeviceResolvedId)> AudioDeviceOpenAL::setDeviceIdCallback() {
 	};
 }
 
-void AudioDeviceOpenAL::setLoopbackCaptureDeviceId(QString id) {
-	_loopbackOnly = true;
-	_loopbackCaptureDeviceIds.clear();
-	_loopbackCaptureDeviceIds.push_back(std::move(id));
-	_loopbackCaptureDeviceIndex = 0;
-	_rotateLoopbackCaptureDevice = false;
-}
-
-void AudioDeviceOpenAL::setLoopbackCaptureDeviceIds(std::vector<QString> ids) {
-	_loopbackOnly = true;
-	_loopbackCaptureDeviceIds = std::move(ids);
-	_loopbackCaptureDeviceIndex = 0;
-	_rotateLoopbackCaptureDevice = false;
-}
-
 int32_t AudioDeviceOpenAL::ActiveAudioLayer(AudioLayer *audioLayer) const {
 	*audioLayer = kPlatformDefaultAudio;
 	return 0;
@@ -507,24 +492,15 @@ int32_t AudioDeviceOpenAL::MinMicrophoneVolume(uint32_t *minVolume) const {
 }
 
 int16_t AudioDeviceOpenAL::PlayoutDevices() {
-	if (_loopbackOnly) {
-		return 0;
-	}
 	return DevicesCount(ALC_ALL_DEVICES_SPECIFIER);
 }
 
 int32_t AudioDeviceOpenAL::SetPlayoutDevice(uint16_t index) {
-	if (_loopbackOnly) {
-		return -1;
-	}
 	// We should've receive the id through setDeviceIdCallback by now.
 	return restartPlayout();
 }
 
 int32_t AudioDeviceOpenAL::SetPlayoutDevice(WindowsDeviceType /*device*/) {
-	if (_loopbackOnly) {
-		return -1;
-	}
 	// We should've receive the id through setDeviceIdCallback by now.
 	return restartPlayout();
 }
@@ -533,9 +509,6 @@ int32_t AudioDeviceOpenAL::PlayoutDeviceName(
 		uint16_t index,
 		char name[webrtc::kAdmMaxDeviceNameSize],
 		char guid[webrtc::kAdmMaxGuidSize]) {
-	if (_loopbackOnly) {
-		return -1;
-	}
 	return DeviceName(ALC_ALL_DEVICES_SPECIFIER, index, name, guid);
 }
 
@@ -574,9 +547,6 @@ int32_t AudioDeviceOpenAL::RecordingIsAvailable(bool *available) {
 }
 
 int32_t AudioDeviceOpenAL::InitPlayout() {
-	if (_loopbackOnly) {
-		return -1;
-	}
 	if (!_initialized) {
 		return -1;
 	} else if (_playoutInitialized) {
@@ -596,16 +566,8 @@ void AudioDeviceOpenAL::openRecordingDevice() {
 	const auto id = _deviceResolvedIds->capture;
 	lock.unlock();
 
-	const auto utf = _loopbackOnly
-		? ((_loopbackCaptureDeviceIds.empty()
-			|| _loopbackCaptureDeviceIndex < 0
-			|| _loopbackCaptureDeviceIndex
-				>= int(_loopbackCaptureDeviceIds.size()))
-			? std::string()
-			: _loopbackCaptureDeviceIds[_loopbackCaptureDeviceIndex].toStdString())
-		: (id.isDefault() ? std::string() : id.value.toStdString());
-	_recordingLoopback = _loopbackOnly
-		|| (!utf.empty() && LooksLikeLoopbackDeviceId(utf));
+	const auto utf = id.isDefault() ? std::string() : id.value.toStdString();
+	_recordingLoopback = !utf.empty() && LooksLikeLoopbackDeviceId(utf);
 	_recordingChannels = kRecordingChannelsMono;
 	if (_recordingLoopback) {
 		_recordingDevice = alcCaptureOpenDevice(
@@ -631,12 +593,6 @@ void AudioDeviceOpenAL::openRecordingDevice() {
 			<< "'";
 		_recordingFailed = true;
 		return;
-	}
-	if (_loopbackOnly) {
-		RTC_LOG(LS_WARNING)
-			<< "OpenAL Loopback Capture Device selected: '"
-			<< utf
-			<< "'";
 	}
 	_audioDeviceBuffer.SetRecordingChannels(_recordingChannels);
 #ifdef WEBRTC_LINUX
@@ -796,9 +752,6 @@ bool AudioDeviceOpenAL::processRecordedPart(bool firstInCycle) {
 		if (firstInCycle) {
 			++_data->emptyRecordingData;
 			if (_data->emptyRecordingData == kRestartAfterEmptyData) {
-				if (_loopbackOnly) {
-					_rotateLoopbackCaptureDevice = true;
-				}
 				restartRecordingQueued();
 			}
 		}
@@ -1328,16 +1281,6 @@ int AudioDeviceOpenAL::restartRecording() {
 	}
 	stopCaptureOnThread();
 	closeRecordingDevice();
-	if (_loopbackOnly
-		&& _rotateLoopbackCaptureDevice
-		&& _loopbackCaptureDeviceIds.size() > 1) {
-		_loopbackCaptureDeviceIndex = (_loopbackCaptureDeviceIndex + 1)
-			% int(_loopbackCaptureDeviceIds.size());
-		RTC_LOG(LS_WARNING)
-			<< "OpenAL Loopback Capture Device switched to index "
-			<< _loopbackCaptureDeviceIndex;
-	}
-	_rotateLoopbackCaptureDevice = false;
 
 	_recordingFailed = false;
 	openRecordingDevice();
@@ -1414,13 +1357,10 @@ bool AudioDeviceOpenAL::Recording() const {
 }
 
 bool AudioDeviceOpenAL::PlayoutIsInitialized() const {
-	return _loopbackOnly ? false : _playoutInitialized;
+	return _playoutInitialized;
 }
 
 int32_t AudioDeviceOpenAL::StartPlayout() {
-	if (_loopbackOnly) {
-		return -1;
-	}
 	if (!_playoutInitialized) {
 		return -1;
 	} else if (Playing()) {
@@ -1438,9 +1378,6 @@ int32_t AudioDeviceOpenAL::StartPlayout() {
 }
 
 int32_t AudioDeviceOpenAL::StopPlayout() {
-	if (_loopbackOnly) {
-		return -1;
-	}
 	if (_data) {
 		stopPlayingOnThread();
 		_audioDeviceBuffer.StopPlayout();
@@ -1487,7 +1424,7 @@ int32_t AudioDeviceOpenAL::EnableBuiltInNS(bool enable) {
 }
 
 bool AudioDeviceOpenAL::Playing() const {
-	return !_loopbackOnly && _data && _data->playing;
+	return _data && _data->playing;
 }
 
 } // namespace Webrtc::details

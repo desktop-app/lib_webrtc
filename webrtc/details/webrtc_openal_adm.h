@@ -16,7 +16,6 @@
 #include <al.h>
 #include <alc.h>
 #include <atomic>
-#include <vector>
 
 #include <QtCore/QMutex>
 
@@ -40,8 +39,6 @@ public:
 	~AudioDeviceOpenAL();
 
 	[[nodiscard]] Fn<void(DeviceResolvedId)> setDeviceIdCallback();
-	void setLoopbackCaptureDeviceId(QString id);
-	void setLoopbackCaptureDeviceIds(std::vector<QString> ids);
 
 	int32_t ActiveAudioLayer(AudioLayer *audioLayer) const override;
 	int32_t RegisterAudioCallback(
@@ -210,10 +207,6 @@ private:
 	bool _speakerInitialized = false;
 	bool _microphoneInitialized = false;
 	bool _initialized = false;
-	bool _loopbackOnly = false;
-	std::vector<QString> _loopbackCaptureDeviceIds;
-	int _loopbackCaptureDeviceIndex = 0;
-	bool _rotateLoopbackCaptureDevice = false;
 	bool _recordingLoopback = false;
 	int _recordingChannels = 1;
 

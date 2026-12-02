@@ -11,6 +11,7 @@
 
 #include <rpl/producer.h>
 #include <optional>
+#include <QtCore/QMutex>
 
 namespace Webrtc::Platform {
 
@@ -132,5 +133,8 @@ private:
 	rpl::lifetime _lifetime;
 
 };
+
+// alcGetString(nullptr, ...) device names stay valid only while held.
+[[nodiscard]] QMutex *OpenALDeviceListMutex();
 
 } // namespace Webrtc

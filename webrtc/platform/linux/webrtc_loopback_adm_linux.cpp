@@ -7,6 +7,7 @@
 #include "webrtc/platform/linux/webrtc_loopback_adm_linux.h"
 
 #include "base/platform/linux/base_linux_library.h"
+#include "webrtc/webrtc_environment.h"
 
 #include <al.h>
 #include <alc.h>
@@ -850,6 +851,7 @@ int32_t AudioDeviceLoopbackLinux::StereoRecording(bool *enabled) const {
 }
 
 bool AudioDeviceLoopbackLinux::IsSupported() {
+	auto lock = QMutexLocker(OpenALDeviceListMutex());
 	const auto devices = alcGetString(nullptr, ALC_CAPTURE_DEVICE_SPECIFIER);
 	if (!devices) {
 		return false;

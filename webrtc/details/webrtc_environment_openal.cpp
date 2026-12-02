@@ -19,6 +19,7 @@ void EnumerateDevices(DeviceType type, Callback &&callback) {
 	const auto specifier = (type == DeviceType::Playback)
 		? ALC_ALL_DEVICES_SPECIFIER
 		: ALC_CAPTURE_DEVICE_SPECIFIER;
+	auto lock = QMutexLocker(OpenALDeviceListMutex());
 	auto devices = alcGetString(nullptr, specifier);
 	Assert(devices != nullptr);
 	while (*devices != 0) {
@@ -61,6 +62,7 @@ QString EnvironmentOpenAL::defaultId(DeviceType type) {
 QString EnvironmentOpenAL::DefaultId(DeviceType type) {
 	Expects(type == DeviceType::Playback || type == DeviceType::Capture);
 
+	auto lock = QMutexLocker(OpenALDeviceListMutex());
 	[[maybe_unused]] const auto reenumerate = alcGetString(
 		nullptr,
 		(type == DeviceType::Capture)

@@ -10,6 +10,7 @@
 #include "base/timer.h"
 #include "ffmpeg/ffmpeg_utility.h"
 #include "webrtc/webrtc_device_common.h"
+#include "webrtc/webrtc_environment.h"
 
 #include <crl/crl_semaphore.h>
 
@@ -145,6 +146,7 @@ ALCGETINTEGER64VSOFT alcGetInteger64vSOFT/* = nullptr*/;
 
 template <typename Callback>
 void EnumerateDevices(ALCenum specifier, Callback &&callback) {
+	auto lock = QMutexLocker(OpenALDeviceListMutex());
 	auto devices = alcGetString(nullptr, specifier);
 	Assert(devices != nullptr);
 	while (*devices != 0) {

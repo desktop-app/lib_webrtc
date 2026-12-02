@@ -393,4 +393,9 @@ void Environment::refreshDevices(DeviceType type) {
 	}
 }
 
+QMutex *OpenALDeviceListMutex() {
+	static auto Mutex = QMutex();
+	return &Mutex;
+}
+
 } // namespace Webrtc

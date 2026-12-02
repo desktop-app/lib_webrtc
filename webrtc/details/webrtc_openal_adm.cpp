@@ -98,6 +98,39 @@ ALCSETTHREADCONTEXT alcSetThreadContext/* = nullptr*/;
 ALGETSOURCEI64VSOFT alGetSourcei64vSOFT/* = nullptr*/;
 ALCGETINTEGER64VSOFT alcGetInteger64vSOFT/* = nullptr*/;
 
+[[nodiscard]] bool ResolveExtensions() {
+	alcSetThreadContext = (ALCSETTHREADCONTEXT)alcGetProcAddress(
+		nullptr,
+		"alcSetThreadContext");
+	if (!alcSetThreadContext) {
+		return false;
+	}
+	alEventCallbackSOFT = (ALEVENTCALLBACKSOFT)alGetProcAddress(
+		"alEventCallbackSOFT");
+
+	alGetSourcei64vSOFT = (ALGETSOURCEI64VSOFT)alGetProcAddress(
+		"alGetSourcei64vSOFT");
+
+	alcGetInteger64vSOFT = (ALCGETINTEGER64VSOFT)alcGetProcAddress(
+		nullptr,
+		"alcGetInteger64vSOFT");
+
+#define RESOLVE_AL_ENUM(ENUM) k##ENUM = alGetEnumValue(#ENUM)
+#define RESOLVE_ALC_ENUM(ENUM) k##ENUM = alcGetEnumValue(nullptr, #ENUM)
+	RESOLVE_AL_ENUM(AL_EVENT_CALLBACK_FUNCTION_SOFT);
+	RESOLVE_AL_ENUM(AL_EVENT_CALLBACK_USER_PARAM_SOFT);
+	RESOLVE_AL_ENUM(AL_EVENT_TYPE_BUFFER_COMPLETED_SOFT);
+	RESOLVE_AL_ENUM(AL_EVENT_TYPE_SOURCE_STATE_CHANGED_SOFT);
+	RESOLVE_AL_ENUM(AL_EVENT_TYPE_DISCONNECTED_SOFT);
+	RESOLVE_AL_ENUM(AL_SAMPLE_OFFSET_CLOCK_SOFT);
+	RESOLVE_AL_ENUM(AL_SAMPLE_OFFSET_CLOCK_EXACT_SOFT);
+	RESOLVE_ALC_ENUM(ALC_DEVICE_LATENCY_SOFT);
+#undef RESOLVE_ALC_ENUM
+#undef RESOLVE_AL_ENUM
+
+	return true;
+}
+
 [[nodiscard]] bool Failed(ALCdevice *device) {
 	if (auto code = alcGetError(device); code != ALC_NO_ERROR) {
 		RTC_LOG(LS_ERROR)
@@ -302,36 +335,10 @@ int32_t AudioDeviceOpenAL::Init() {
 	if (_initialized) {
 		return 0;
 	}
-	alcSetThreadContext = (ALCSETTHREADCONTEXT)alcGetProcAddress(
-		nullptr,
-		"alcSetThreadContext");
-	if (!alcSetThreadContext) {
+	static const auto resolved = ResolveExtensions();
+	if (!resolved) {
 		return -1;
 	}
-	alEventCallbackSOFT = (ALEVENTCALLBACKSOFT)alGetProcAddress(
-		"alEventCallbackSOFT");
-
-	alGetSourcei64vSOFT = (ALGETSOURCEI64VSOFT)alGetProcAddress(
-		"alGetSourcei64vSOFT");
-
-	alcGetInteger64vSOFT = (ALCGETINTEGER64VSOFT)alcGetProcAddress(
-		nullptr,
-		"alcGetInteger64vSOFT");
-
-#define RESOLVE_AL_ENUM(ENUM) k##ENUM = alGetEnumValue(#ENUM)
-#define RESOLVE_ALC_ENUM(ENUM) k##ENUM = alcGetEnumValue(nullptr, #ENUM)
-	RESOLVE_AL_ENUM(AL_EVENT_CALLBACK_FUNCTION_SOFT);
-	RESOLVE_AL_ENUM(AL_EVENT_CALLBACK_FUNCTION_SOFT);
-	RESOLVE_AL_ENUM(AL_EVENT_CALLBACK_USER_PARAM_SOFT);
-	RESOLVE_AL_ENUM(AL_EVENT_TYPE_BUFFER_COMPLETED_SOFT);
-	RESOLVE_AL_ENUM(AL_EVENT_TYPE_SOURCE_STATE_CHANGED_SOFT);
-	RESOLVE_AL_ENUM(AL_EVENT_TYPE_DISCONNECTED_SOFT);
-	RESOLVE_AL_ENUM(AL_SAMPLE_OFFSET_CLOCK_SOFT);
-	RESOLVE_AL_ENUM(AL_SAMPLE_OFFSET_CLOCK_EXACT_SOFT);
-	RESOLVE_ALC_ENUM(ALC_DEVICE_LATENCY_SOFT);
-#undef RESOLVE_ALC_ENUM
-#undef RESOLVE_AL_ENUM
-
 	_initialized = true;
 	return 0;
 }

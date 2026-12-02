@@ -1094,6 +1094,10 @@ int32_t AudioDeviceLoopbackWin::StartRecording() {
 	}
 	_audioDeviceBuffer.StartRecording();
 	startCaptureOnThread();
+	if (!_recording) {
+		stopCaptureOnThread();
+		closeRecordingDevice();
+	}
 	return 0;
 }
 
@@ -1153,17 +1157,18 @@ DWORD AudioDeviceLoopbackWin::runCaptureThread() {
 void AudioDeviceLoopbackWin::startCaptureOnThread() {
 	auto hr = HRESULT();
 
-	if (!_processLoopback) {
-		LoopbackCaptureActive = true;
-	}
-
-	if (!_audioClient) {
+	if (_recordingFailed) {
+		return;
+	} else if (!_audioClient) {
 		return captureFailed("IAudioClient not created.");
 	}
 
 	_thread = CreateThread(NULL, 0, CaptureThreadMethod, this, 0, nullptr);
 	if (!_thread) {
 		return captureFailed("Failed to create thread.");
+	}
+	if (!_processLoopback) {
+		LoopbackCaptureActive = true;
 	}
 
 	SetThreadPriority(_thread, THREAD_PRIORITY_TIME_CRITICAL);
@@ -1181,29 +1186,21 @@ void AudioDeviceLoopbackWin::startCaptureOnThread() {
 	}
 
 	_recording = true;
-
-	if (_recordingFailed) {
-		closeRecordingDevice();
-	}
 }
 
 void AudioDeviceLoopbackWin::stopCaptureOnThread() {
-	if (!_recording || !_thread) {
-		return;
+	if (_thread) {
+		SetEvent(_captureThreadShutdownEvent);
+		WaitForSingleObject(_thread, INFINITE);
+
+		CloseHandle(_thread);
+		_thread = nullptr;
+		ResetEvent(_captureThreadShutdownEvent);
+
+		LoopbackCaptureActive = false;
 	}
 	_recording = false;
-	if (_recordingFailed) {
-		return;
-	}
-	SetEvent(_captureThreadShutdownEvent);
 	_audioDeviceBuffer.StopRecording();
-	WaitForSingleObject(_thread, INFINITE);
-
-	CloseHandle(_thread);
-	_thread = nullptr;
-	ResetEvent(_captureThreadShutdownEvent);
-
-	LoopbackCaptureActive = false;
 }
 
 int32_t AudioDeviceLoopbackWin::StopRecording() {

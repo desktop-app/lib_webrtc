@@ -6,11 +6,19 @@
 //
 #pragma once
 
+#include "webrtc/webrtc_create_adm.h"
 #include "webrtc/webrtc_system_audio_capture.h"
+
+#include <api/scoped_refptr.h>
+#include <modules/audio_device/include/audio_device.h>
+
+#include <memory>
 
 namespace Webrtc::details {
 
-class SystemAudioCaptureLinux final : public SystemAudioCapture {
+class SystemAudioCaptureLinux final
+	: public SystemAudioCapture
+	, public webrtc::AudioTransport {
 public:
 	explicit SystemAudioCaptureLinux(SystemAudioSamplesCallback callback);
 	~SystemAudioCaptureLinux() override;
@@ -21,8 +29,39 @@ public:
 	[[nodiscard]] static bool IsSupported();
 
 private:
+	int32_t RecordedDataIsAvailable(
+		const void *audioSamples,
+		size_t nSamples,
+		size_t nBytesPerSample,
+		size_t nChannels,
+		uint32_t samplesPerSec,
+		uint32_t totalDelayMS,
+		int32_t clockDrift,
+		uint32_t currentMicLevel,
+		bool keyPressed,
+		uint32_t &newMicLevel) override;
+	int32_t NeedMorePlayData(
+		size_t nSamples,
+		size_t nBytesPerSample,
+		size_t nChannels,
+		uint32_t samplesPerSec,
+		void *audioSamples,
+		size_t &nSamplesOut,
+		int64_t *elapsed_time_ms,
+		int64_t *ntp_time_ms) override;
+	void PullRenderData(
+		int bits_per_sample,
+		int sample_rate,
+		size_t number_of_channels,
+		size_t number_of_frames,
+		void *audio_data,
+		int64_t *elapsed_time_ms,
+		int64_t *ntp_time_ms) override;
+
 	SystemAudioSamplesCallback _callback;
-	bool _started = false;
+	std::unique_ptr<webrtc::TaskQueueFactory> _taskQueueFactory;
+	AudioDeviceModulePtr _adm;
+
 };
 
 } // namespace Webrtc::details

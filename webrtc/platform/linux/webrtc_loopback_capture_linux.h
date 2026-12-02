@@ -11,9 +11,7 @@
 #include <QtCore/QByteArray>
 
 #include <cstdint>
-#include <functional>
 #include <optional>
-#include <vector>
 
 namespace webrtc {
 class AudioFrame;
@@ -30,9 +28,6 @@ void LoopbackCapturePushFarEndLinux(
 	const QByteArray &samples,
 	int frequency,
 	int channels);
-
-void SetLoopbackCaptureSamplesCallbackLinux(
-	std::function<void(std::vector<uint8_t> &&samples)> callback);
 
 [[nodiscard]] std::optional<crl::time> LoopbackCaptureTakeFarEndLinux(
 	webrtc::AudioFrame &to,

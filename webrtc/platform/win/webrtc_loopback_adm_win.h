@@ -15,6 +15,8 @@
 
 #include <winrt/base.h>
 
+#include <atomic>
+
 typedef struct SwrContext SwrContext;
 typedef struct AVChannelLayout AVChannelLayout;
 
@@ -188,8 +190,8 @@ private:
 	bool _initialized = false;
 
 	bool _recordingInitialized = false;
-	bool _recordingFailed = false;
-	bool _recording = false;
+	std::atomic<bool> _recordingFailed = false;
+	std::atomic<bool> _recording = false;
 
 };
 

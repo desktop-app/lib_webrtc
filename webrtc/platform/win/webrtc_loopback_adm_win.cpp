@@ -787,6 +787,7 @@ bool AudioDeviceLoopbackWin::setupResampler(const WAVEFORMATEX &format) {
 		const auto channelLayout = ChannelLayout(ext.dwChannelMask);
 		if (!channelLayout) {
 			captureFailed("Bad channel layout: " + Serialize(ext));
+			return false;
 		}
 		return setupResampler(
 			format.nChannels,
@@ -799,6 +800,7 @@ bool AudioDeviceLoopbackWin::setupResampler(const WAVEFORMATEX &format) {
 		const auto channelLayout = ChannelLayout(ext.dwChannelMask);
 		if (!channelLayout) {
 			captureFailed("Bad channel layout: " + Serialize(ext));
+			return false;
 		}
 		return setupResampler(
 			format.nChannels,

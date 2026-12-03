@@ -15,6 +15,8 @@
 #include <modules/audio_device/include/audio_device_defines.h>
 #include <modules/audio_device/include/audio_device.h>
 
+#include <optional>
+
 namespace Webrtc {
 
 class AudioInputTester::Impl : public webrtc::AudioTransport {
@@ -38,7 +40,8 @@ private:
 		const int32_t clockDrift,
 		const uint32_t currentMicLevel,
 		const bool keyPressed,
-		uint32_t& newMicLevel) override;
+		uint32_t& newMicLevel,
+		std::optional<int64_t> estimatedCaptureTimeNS) override;
 
 	// Implementation has to setup safe values for all specified out parameters.
 	int32_t NeedMorePlayData(
@@ -134,7 +137,8 @@ int32_t AudioInputTester::Impl::RecordedDataIsAvailable(
 		const int32_t clockDrift,
 		const uint32_t currentMicLevel,
 		const bool keyPressed,
-		uint32_t& newMicLevel) {
+		uint32_t& newMicLevel,
+		std::optional<int64_t> estimatedCaptureTimeNS) {
 	const auto channels = nBytesPerSample / sizeof(int16_t);
 	if (channels > 0 && !(nBytesPerSample % sizeof(int16_t))) {
 		auto max = 0;

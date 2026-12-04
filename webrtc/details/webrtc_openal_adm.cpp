@@ -27,6 +27,8 @@
 
 #ifdef WEBRTC_WIN
 #include "webrtc/platform/win/webrtc_loopback_adm_win.h"
+#include <QtCore/QWinEventNotifier>
+#include <timeapi.h>
 #elif defined WEBRTC_LINUX
 #include "webrtc/platform/linux/webrtc_loopback_capture_linux.h"
 #endif // WEBRTC_WIN || WEBRTC_LINUX
@@ -246,6 +248,94 @@ void SetStringToArray(const std::string &string, char *array, int size) {
 	return 0;
 }
 
+#ifdef WEBRTC_WIN
+class ProcessTimer final {
+public:
+	explicit ProcessTimer(not_null<QThread*> thread);
+
+	void setCallback(Fn<void()> callback);
+	[[nodiscard]] bool isActive() const;
+	void callEach(crl::time timeout);
+	void cancel();
+
+private:
+	Fn<void()> _callback;
+	winrt::handle _handle;
+	QWinEventNotifier _notifier;
+	bool _resolutionRequested = false;
+
+};
+
+ProcessTimer::ProcessTimer(not_null<QThread*> thread) {
+	_notifier.moveToThread(thread);
+	QObject::connect(&_notifier, &QWinEventNotifier::activated, [=] {
+		_callback();
+	});
+
+	// A failed device can end the thread with the timer still running.
+	QObject::connect(
+		thread.get(),
+		&QThread::finished,
+		&_notifier,
+		[=] { cancel(); },
+		Qt::DirectConnection);
+}
+
+void ProcessTimer::setCallback(Fn<void()> callback) {
+	_callback = std::move(callback);
+}
+
+bool ProcessTimer::isActive() const {
+	return _notifier.isEnabled();
+}
+
+void ProcessTimer::callEach(crl::time timeout) {
+	const auto create = [](DWORD flags) {
+		return winrt::handle(CreateWaitableTimerExW(
+			nullptr,
+			nullptr,
+			flags,
+			TIMER_MODIFY_STATE | SYNCHRONIZE));
+	};
+	auto handle = create(CREATE_WAITABLE_TIMER_HIGH_RESOLUTION);
+	const auto plain = !handle;
+	if (plain) {
+		handle = create(0);
+		if (!handle) {
+			return;
+		}
+	}
+	auto due = LARGE_INTEGER();
+	due.QuadPart = -timeout * 10'000;
+	const auto armed = SetWaitableTimer(
+		handle.get(),
+		&due,
+		LONG(timeout),
+		nullptr,
+		nullptr,
+		FALSE);
+	if (!armed) {
+		return;
+	}
+	if (plain) {
+		_resolutionRequested = (timeBeginPeriod(1) == TIMERR_NOERROR);
+	}
+	_handle = std::move(handle);
+	_notifier.setHandle(_handle.get());
+	_notifier.setEnabled(true);
+}
+
+void ProcessTimer::cancel() {
+	_notifier.setHandle(nullptr);
+	_handle.close();
+	if (base::take(_resolutionRequested)) {
+		timeEndPeriod(1);
+	}
+}
+#else // WEBRTC_WIN
+using ProcessTimer = base::Timer;
+#endif // WEBRTC_WIN
+
 } // namespace
 
 struct AudioDeviceOpenAL::Data {
@@ -255,7 +345,7 @@ struct AudioDeviceOpenAL::Data {
 
 	QThread thread;
 	QObject context;
-	base::Timer timer;
+	ProcessTimer timer;
 
 	QByteArray recordedSamples;
 	int emptyRecordingData = 0;

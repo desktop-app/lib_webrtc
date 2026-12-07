@@ -193,7 +193,8 @@ AudioInputTester::AudioInputTester(rpl::producer<DeviceResolvedId> deviceId)
 AudioInputTester::~AudioInputTester() = default;
 
 float AudioInputTester::getAndResetLevel() {
-	return _maxSample->exchange(0) / float(INT16_MAX);
+	return _maxSample->exchange(0)
+		/ float(std::numeric_limits<int16_t>::max());
 }
 
 } // namespace Webrtc

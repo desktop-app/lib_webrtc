@@ -687,7 +687,7 @@ void AudioDeviceLoopbackWin::openAudioClient() {
 		AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_NOPERSIST,
 		0,
 		0,
-		reinterpret_cast<const WAVEFORMATEX*>(&inputFormat),
+		finalFormat,
 		nullptr);
 	if (FAILED(hr)) {
 		return captureFailed("Failed to initialize IAudioClient.");

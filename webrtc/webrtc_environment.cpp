@@ -118,28 +118,12 @@ rpl::producer<std::vector<DeviceInfo>> Environment::devicesValue(
 }
 
 void Environment::forceRefresh(DeviceType type) {
-	auto &devices = _devices[TypeToIndex(type)];
-	devices.defaultChangeFrom = std::exchange(
-		devices.defaultId,
-		_platform->defaultId(type));
-	const auto &old = *devices.defaultChangeFrom;
-	const auto newIsInOldList = ranges::contains(
-		devices.list,
-		devices.defaultId,
-		&DeviceInfo::id);
-	refreshDevices(type);
-	const auto oldIsInNewList = ranges::contains(
-		devices.list,
-		old,
-		&DeviceInfo::id);
-	if (devices.defaultId != old) {
-		devices.defaultChangeReason = !oldIsInNewList
-			? DeviceChangeReason::Disconnected
-			: !newIsInOldList
-			? DeviceChangeReason::Connected
-			: DeviceChangeReason::Manual;
-	}
-	maybeNotify(type);
+	auto nowDefaultId = _platform->defaultId(type);
+	auto nowList = _platform->devices(type);
+	applyRefreshedDevices(
+		type,
+		std::move(nowDefaultId),
+		std::move(nowList));
 }
 
 bool Environment::desktopCaptureAllowed() const {
@@ -275,6 +259,12 @@ void Environment::deviceStateChanged(
 }
 
 void Environment::devicesForceRefresh(DeviceType type) {
+#ifdef WEBRTC_WIN
+	if (type == DeviceType::Camera) {
+		refreshDevicesAsync(type);
+		return;
+	}
+#endif // WEBRTC_WIN
 	forceRefresh(type);
 }
 
@@ -390,6 +380,77 @@ void Environment::refreshDevices(DeviceType type) {
 	if (devices.list != list) {
 		devices.list = std::move(list);
 		devices.listChanged = true;
+	}
+}
+
+void Environment::refreshDevicesAsync(DeviceType type) {
+	auto &devices = _devices[TypeToIndex(type)];
+	if (devices.refreshing) {
+		devices.refreshPending = true;
+		return;
+	}
+	devices.refreshing = true;
+	const auto strong = static_cast<base::has_weak_ptr*>(this);
+	const auto weak = base::make_weak(strong);
+	crl::async([weak, type] {
+		const auto strong = weak.get();
+		if (!strong) {
+			return;
+		}
+		const auto that = static_cast<Environment*>(strong);
+		auto nowDefaultId = that->_platform->defaultId(type);
+		auto nowList = that->_platform->devices(type);
+		crl::on_main(weak, [
+			weak,
+			type,
+			nowDefaultId = std::move(nowDefaultId),
+			nowList = std::move(nowList)
+		]() mutable {
+			const auto strong = weak.get();
+			if (!strong) {
+				return;
+			}
+			const auto that = static_cast<Environment*>(strong);
+			that->applyRefreshedDevices(
+				type,
+				std::move(nowDefaultId),
+				std::move(nowList));
+		});
+	});
+}
+
+void Environment::applyRefreshedDevices(
+		DeviceType type,
+		QString defaultId,
+		std::vector<DeviceInfo> list) {
+	auto &devices = _devices[TypeToIndex(type)];
+	devices.refreshing = false;
+	devices.defaultChangeFrom = std::exchange(
+		devices.defaultId,
+		std::move(defaultId));
+	const auto &old = *devices.defaultChangeFrom;
+	const auto newIsInOldList = ranges::contains(
+		devices.list,
+		devices.defaultId,
+		&DeviceInfo::id);
+	if (devices.list != list) {
+		devices.list = std::move(list);
+		devices.listChanged = true;
+	}
+	const auto oldIsInNewList = ranges::contains(
+		devices.list,
+		old,
+		&DeviceInfo::id);
+	if (devices.defaultId != old) {
+		devices.defaultChangeReason = !oldIsInNewList
+			? DeviceChangeReason::Disconnected
+			: !newIsInOldList
+			? DeviceChangeReason::Connected
+			: DeviceChangeReason::Manual;
+	}
+	maybeNotify(type);
+	if (base::take(devices.refreshPending)) {
+		refreshDevicesAsync(type);
 	}
 }
 

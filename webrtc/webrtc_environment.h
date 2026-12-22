@@ -97,6 +97,8 @@ private:
 		DeviceChangeReason defaultChangeReason = DeviceChangeReason::Manual;
 		bool refreshFullListOnChange = false;
 		bool listChanged = false;
+		bool refreshing = false;
+		bool refreshPending = false;
 	};
 
 	[[nodiscard]] static int TypeToIndex(DeviceType type);
@@ -106,6 +108,11 @@ private:
 	void validateAfterDefaultChange(DeviceType type);
 	void validateAfterListChange(DeviceType type);
 	void refreshDevices(DeviceType type);
+	void refreshDevicesAsync(DeviceType type);
+	void applyRefreshedDevices(
+		DeviceType type,
+		QString defaultId,
+		std::vector<DeviceInfo> list);
 	void maybeNotify(DeviceType type);
 	void logSyncError(DeviceType type);
 	void logState(DeviceType type, LogType log);

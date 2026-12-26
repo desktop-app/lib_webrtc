@@ -21,7 +21,7 @@ namespace Webrtc {
 
 class AudioInputTester::Impl : public webrtc::AudioTransport {
 public:
-	explicit Impl(const std::shared_ptr<std::atomic<int>> &maxSample);
+	explicit Impl(std::weak_ptr<std::atomic<int>> maxSample);
 	~Impl();
 
 	void setDeviceId(const DeviceResolvedId &deviceId);
@@ -65,7 +65,7 @@ private:
 		int64_t* elapsed_time_ms,
 		int64_t* ntp_time_ms) override;
 
-	std::shared_ptr<std::atomic<int>> _maxSample;
+	std::weak_ptr<std::atomic<int>> _maxSample;
 	std::unique_ptr<webrtc::TaskQueueFactory> _taskQueueFactory;
 	AudioDeviceModulePtr _adm;
 	Fn<void(DeviceResolvedId)> _setDeviceIdCallback;
@@ -73,8 +73,7 @@ private:
 
 };
 
-AudioInputTester::Impl::Impl(
-	const std::shared_ptr<std::atomic<int>> &maxSample)
+AudioInputTester::Impl::Impl(std::weak_ptr<std::atomic<int>> maxSample)
 : _maxSample(std::move(maxSample))
 , _taskQueueFactory(webrtc::CreateDefaultTaskQueueFactory())
 , _deviceId{ .type = DeviceType::Capture } {
@@ -121,8 +120,11 @@ void AudioInputTester::Impl::restart() {
 		return;
 	}
 	_adm->StopRecording();
+	if (_maxSample.expired()) {
+		return;
+	}
 	_adm->SetRecordingDevice(0);
-	if (_adm->InitRecording() == 0) {
+	if (_adm->InitRecording() == 0 && !_maxSample.expired()) {
 		_adm->StartRecording();
 	}
 }
@@ -148,9 +150,11 @@ int32_t AudioInputTester::Impl::RecordedDataIsAvailable(
 				max = values[i];
 			}
 		}
-		const auto now = _maxSample->load();
-		if (max > now) {
-			_maxSample->store(max);
+		if (const auto maxSample = _maxSample.lock()) {
+			const auto now = maxSample->load();
+			if (max > now) {
+				maxSample->store(max);
+			}
 		}
 	}
 	newMicLevel = currentMicLevel;
@@ -180,7 +184,7 @@ void AudioInputTester::Impl::PullRenderData(int bits_per_sample,
 
 AudioInputTester::AudioInputTester(rpl::producer<DeviceResolvedId> deviceId)
 : _maxSample(std::make_shared<std::atomic<int>>(0))
-, _impl(std::as_const(_maxSample)) {
+, _impl(std::weak_ptr(_maxSample)) {
 	std::move(
 		deviceId
 	) | rpl::on_next([=](const DeviceResolvedId &id) {
@@ -190,7 +194,9 @@ AudioInputTester::AudioInputTester(rpl::producer<DeviceResolvedId> deviceId)
 	}, _lifetime);
 }
 
-AudioInputTester::~AudioInputTester() = default;
+AudioInputTester::~AudioInputTester() {
+	_maxSample = nullptr;
+}
 
 float AudioInputTester::getAndResetLevel() {
 	return _maxSample->exchange(0)

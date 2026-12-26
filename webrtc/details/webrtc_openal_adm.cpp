@@ -1176,6 +1176,7 @@ int32_t AudioDeviceOpenAL::StartRecording() {
 	} else if (_data && _data->recording) {
 		return 0;
 	}
+	ensureThreadStarted();
 	if (_recordingFailed) {
 		_recordingFailed = false;
 		openRecordingDevice();
@@ -1352,6 +1353,7 @@ int32_t AudioDeviceOpenAL::StopRecording() {
 		}
 	}
 	closeRecordingDevice();
+	_recordingFailed = false;
 	_recordingInitialized = false;
 	return 0;
 }
